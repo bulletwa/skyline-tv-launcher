@@ -76,7 +76,7 @@ final class TileView extends View {
         bmp = b;
         shader = b == null ? null : new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         blurShader = null;
-        if (b != null && !grid) {
+        if (b != null && !grid && !Minimal.on) {
             // A tiny blurred copy, stretched back up: a convincing "out of focus" banner for almost no cost.
             Bitmap small = Bitmap.createScaledBitmap(b, blurW, blurH, true).copy(Bitmap.Config.ARGB_8888, true);
             Glass.blur(small, 2, 2);
@@ -136,7 +136,7 @@ final class TileView extends View {
     protected void onFocusChanged(boolean gained, int direction, android.graphics.Rect prev) {
         super.onFocusChanged(gained, direction, prev);
         // Dock apps are scaled and faded by the dock itself (centre = sharp, sides fall off); only grid apps zoom here.
-        if (grid) {
+        if (grid && !Minimal.on) {
             float s = gained ? 1.06f : 1f;
             animate().scaleX(s).scaleY(s).setDuration(160).start();
         }
@@ -176,11 +176,19 @@ final class TileView extends View {
             fill.setColor(Color.argb(40, 255, 255, 255));
             c.drawRoundRect(rect, radius, radius, fill);
         }
-        if (grid) {
-            if (f) {
-                ring.setAlpha(255);
-                c.drawRoundRect(rect, radius, radius, ring);
+        if (f && (grid || Minimal.on)) {
+            ring.setAlpha(255);
+            c.drawRoundRect(rect, radius, radius, ring);
+            if (Minimal.on) { // a dark line inside the white one, so it also shows on white pictures
+                float in = ring.getStrokeWidth() * 1.4f;
+                rect.inset(in, in);
+                ring.setColor(Color.BLACK);
+                c.drawRoundRect(rect, radius - in, radius - in, ring);
+                ring.setColor(Color.WHITE);
+                rect.inset(-in, -in);
             }
+        }
+        if (grid) {
             c.drawText(drawLabel, getWidth() / 2f, top + bh + 24 * d, text);
         }
     }

@@ -83,6 +83,7 @@ final class SkyController {
     /** For the debug dump: which sky is showing and how the animation is doing. */
     String debug() {
         SkyRenderer.Input in = currentSky();
+        if (style == null) return "off (minimal)";
         return (scene != null ? "scene(fixed)" : "live") + " " + (in != null && in.weather != null ? in.weather.signature() : "?")
                 + " | season: " + seasonShown() + " | style: " + style.debug()
                 + " | " + (rain == null ? "no surface" : rain.lastStats + " | " + rain.fx.debug());

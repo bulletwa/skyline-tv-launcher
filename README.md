@@ -13,6 +13,8 @@ clean mode, India AQI in the header, and a takeover of the Home button from Goog
 | ![Rain](docs/screenshots/rain.jpg) | ![Snow settling on the cards and dock](docs/screenshots/snow.jpg) |
 | ![Fog](docs/screenshots/fog.jpg) | ![Storm](docs/screenshots/storm.jpg) |
 
+**Minimal mode** (Settings): a plain black screen with the clock and grey app tiles. No sky, cards or animations.
+
 ## Install (no build needed)
 1. Download `Skyline-0.1.apk` from the [latest release](https://github.com/bulletwa/skyline-tv-launcher/releases/latest).
 2. On the TV enable Developer options and USB/network debugging, then:

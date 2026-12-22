@@ -54,17 +54,27 @@ final class SettingsFlow {
         GlassDialog dlg = new GlassDialog(act, 640).title("Settings");
 
         dlg.section("Appearance");
-        dlg.row("Wallpaper", "Live sky from the weather and time, or a fixed scene", wallpaperLabel(), this::openWallpaper, false);
-        dlg.row("Weather Location", "Sets the sun, moon and weather", placeLabel(), this::openLocation, false);
+        dlg.row("Minimal mode", "A plain blackboard: clock and grey apps, nothing else. The lightest on the TV",
+                prefs.minimal() ? "On" : "Off", () -> {
+                    prefs.setMinimal(!prefs.minimal());
+                    GlassDialog.closeAll();
+                    act.recreate();
+                }, false);
+        if (!prefs.minimal()) {
+            dlg.row("Wallpaper", "Live sky from the weather and time, or a fixed scene", wallpaperLabel(), this::openWallpaper, false);
+            dlg.row("Weather Location", "Sets the sun, moon and weather", placeLabel(), this::openLocation, false);
+        }
 
         dlg.section("Home");
-        dlg.row("Cards", "Hide the cards for a clean look, or choose which ones to show",
-                prefs.cardsShown() ? prefs.cardsEnabled().size() + " on" : "Hidden", this::openCards, false);
+        if (!prefs.minimal()) {
+            dlg.row("Cards", "Hide the cards for a clean look, or choose which ones to show",
+                    prefs.cardsShown() ? prefs.cardsEnabled().size() + " on" : "Hidden", this::openCards, false);
+        }
         dlg.row("Home screen", "Skyline, or Google TV's own home. Open Skyline from Google TV's apps to switch back",
                 "Skyline", this::openGoogleTv, false);
         dlg.row("Customize dock", "Choose and arrange the apps in the dock", null, this::openDock, false);
         dlg.row("PlayStation input", "Which HDMI input your PlayStation is on", null, this::openPs5Input, false);
-        dlg.row("News channels", "Choose what the news card shows", null, this::openNews, false);
+        if (!prefs.minimal()) dlg.row("News channels", "Choose what the news card shows", null, this::openNews, false);
         int hidden = host.hidden().size();
         dlg.row("Hidden apps", null, hidden == 0 ? "None" : String.valueOf(hidden), this::openHidden, false);
 

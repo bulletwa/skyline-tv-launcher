@@ -39,7 +39,7 @@ final class HomeCards {
 
     /** The ids on screen right now (empty when the cards are switched off). */
     List<String> active() {
-        return prefs.cardsShown() ? prefs.cardsEnabled() : new ArrayList<String>();
+        return prefs.cardsShown() && !Minimal.on ? prefs.cardsEnabled() : new ArrayList<String>();
     }
 
     /** The card views on screen, left to right, for D-pad navigation. */

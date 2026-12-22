@@ -1,17 +1,23 @@
 #!/bin/bash
 # Build, install on the TV, apply grants and make sure the Home-watcher accessibility service is bound.
-# Usage: tools/deploy.sh [tv-ip:port]   (default 192.168.1.6:5555)
+# Usage: tools/deploy.sh [--fast] [tv-ip:port]   (default 192.168.1.6:5555)
+# --fast installs the shrunk, non-debuggable build and has the TV compile it fully. The tv.sh state dumps and debug
+# extras need the normal (debug) build.
 set -e
 cd "$(dirname "$0")/.."
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 export PATH=$JAVA_HOME/bin:/opt/homebrew/bin:$PATH
+VARIANT=debug
+if [ "$1" = "--fast" ]; then VARIANT=fast; shift; fi
 S=${1:-192.168.1.6:5555}
 P=com.tvlauncher
 SVC=$P/$P.HomeWatcherService
 
-./gradlew assembleDebug -q
+if [ $VARIANT = fast ]; then ./gradlew assembleFast -q; else ./gradlew assembleDebug -q; fi
 adb connect "$S" >/dev/null
-adb -s "$S" install -r app/build/outputs/apk/debug/app-debug.apk | tail -1
+adb -s "$S" install -r app/build/outputs/apk/$VARIANT/app-$VARIANT.apk | tail -1
+# Compile all of it ahead of time (the TV would otherwise interpret and compile as it goes). Lasts until the next install.
+if [ $VARIANT = fast ]; then adb -s "$S" shell cmd package compile -m speed -f $P; fi
 adb -s "$S" shell appops set $P SYSTEM_ALERT_WINDOW allow
 
 # The service only binds reliably while our process is alive, so start the app first.

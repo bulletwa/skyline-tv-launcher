@@ -38,7 +38,7 @@ final class CleanMode {
     void animateDock(float to, boolean animate) {
         if (dockAnim != null) dockAnim.cancel();
         float from = a.dockScale;
-        if (!animate || Math.abs(from - to) < 0.001f) {
+        if (!animate || Minimal.on || Math.abs(from - to) < 0.001f) {
             a.setDockScale(to);
             return;
         }

@@ -114,6 +114,12 @@ public class MainActivity extends Activity implements AppsHost {
         super.onCreate(b);
         d = getResources().getDisplayMetrics().density;
         prefs = new Prefs(this);
+        Minimal.on = prefs.minimal();
+        if (Minimal.on) { // drop what the normal screen left in memory
+            HomeSnapshot.release();
+            Glass.get().clear();
+            ImageLoader.get().trim();
+        }
         reclaimHome(getIntent());
         repo = new AppRepo(this);
         ps5 = new Ps5(this, prefs);
@@ -132,6 +138,13 @@ public class MainActivity extends Activity implements AppsHost {
     /** `am start -n com.tvlauncher/.MainActivity --es scene rain` previews a fixed sky; `--es scene auto` resets. */
     private void applySceneExtra(Intent i) {
         if (i == null || !BuildConfig.DEBUG) return; // any app can send these extras to this exported activity
+        // `--es minimal on|off` switches the minimal mode (saved)
+        if (i.hasExtra("minimal") && "on".equals(i.getStringExtra("minimal")) != prefs.minimal()) {
+            prefs.setMinimal(!prefs.minimal());
+            recreate();
+            return;
+        }
+        if (Minimal.on) return; // the other extras are about the sky and cards, which do not exist here
         // `--es ink dark` / `--es ink white` force the text colour to check how each looks; `--es ink auto` hands it back
         if (i.hasExtra("ink")) {
             String v = i.getStringExtra("ink");
@@ -172,10 +185,10 @@ public class MainActivity extends Activity implements AppsHost {
         if (BuildConfig.DEBUG) registerReceiver(dbg.dumpReceiver, new IntentFilter("com.tvlauncher.DUMP"));
         updateClock();
         started = true;
-        ink.start();
+        if (!Minimal.on) ink.start();
         obstacles.scheduleObstacles();
         refreshPlayStation(); // a console may have been plugged in or renamed while we were away
-        sky.start();
+        if (!Minimal.on) sky.start(); // also what fetches the weather
         if (!clean) homeCards.start();
         hint.bounce();
         if (clean) {
@@ -194,7 +207,7 @@ public class MainActivity extends Activity implements AppsHost {
         // would be out of date). Taken first, while everything is still drawn.
         HomeWatcherService.launcherResumed = false;
         ink.stop(); // under a translucent panel onStop never comes
-        if (started && !isFinishing()) HomeSnapshot.capture(rootView, sky.currentBitmap(), headerLeft);
+        if (started && !isFinishing() && !Minimal.on) HomeSnapshot.capture(rootView, sky.currentBitmap(), headerLeft);
         super.onPause();
         sky.pauseAnimation();
         homeCards.stop();
@@ -211,7 +224,7 @@ public class MainActivity extends Activity implements AppsHost {
         sky.tick(); // skipped while paused
         updateWeatherCard();
         if (started) {
-            ink.start();
+            if (!Minimal.on) ink.start();
             if (!clean) homeCards.start();
             if (clean) ui.postDelayed(cm.cleanNudge, CleanMode.CLEAN_NUDGE_MS);
         }
@@ -285,7 +298,6 @@ public class MainActivity extends Activity implements AppsHost {
     private void buildUi() {
         FrameLayout root = new FrameLayout(this);
         rootView = root;
-        root.setBackgroundColor(Color.BLACK);
         FrameLayout wallpaper = new FrameLayout(this);
         root.addView(wallpaper, new FrameLayout.LayoutParams(-1, -1));
         lastCc = prefs.str("cc", "");
@@ -301,12 +313,12 @@ public class MainActivity extends Activity implements AppsHost {
                 if (!cc.isEmpty() && news != null) news.channelsChanged();
             }
         });
-        sky.attach(wallpaper);
+        if (!Minimal.on) sky.attach(wallpaper); // never attached: no surface, no sky thread, no pictures
         sky.setSkyListener(in -> {
             lastSky = in;
             ink.applyInk(true);
         });
-        sky.setScene(Scenes.build(prefs.str("scene", "auto")));
+        if (!Minimal.on) sky.setScene(Scenes.build(prefs.str("scene", "auto")));
 
         scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
@@ -347,6 +359,7 @@ public class MainActivity extends Activity implements AppsHost {
         infoLine = text(12, 400, Color.argb(190, 255, 255, 255));
         infoLine.setLetterSpacing(0.22f);
         left.addView(infoLine);
+        if (Minimal.on) infoLine.setVisibility(View.GONE);
 
         LinearLayout clockRow = new LinearLayout(this);
         clockRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -380,7 +393,7 @@ public class MainActivity extends Activity implements AppsHost {
         wifi.setOnClickListener(v -> startSafely(new Intent(Settings.ACTION_WIFI_SETTINGS)));
         RoundButton gear = new RoundButton(this, RoundButton.GEAR);
         gear.setOnClickListener(v -> openLauncherSettings());
-        headerButtons.add(wifi);
+        if (!Minimal.on) headerButtons.add(wifi);
         headerButtons.add(gear);
         for (RoundButton rb : headerButtons) {
             LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(36), dp(36));
@@ -397,14 +410,16 @@ public class MainActivity extends Activity implements AppsHost {
         top.addView(cardRow, clp);
         // Every card is a CardController; HomeCards lays out the ones that are switched on (or none).
         homeCards = new HomeCards(this, prefs, cardRow, dp(PAGE_PAD_DP));
-        spotlight = new SpotlightController(this, new CardView(this), 0, 0);
-        news = new NewsController(this, new CardView(this), prefs, 0, 0);
-        weatherCard = new WeatherCardController(this, new CardView(this));
-        homeCards.register(CardsConfig.SPOTLIGHT, spotlight);
-        homeCards.register(CardsConfig.NEWS, news);
-        homeCards.register(CardsConfig.NOW_PLAYING, new NowPlayingController(this, new CardView(this)));
-        homeCards.register(CardsConfig.WEATHER, weatherCard);
-        homeCards.register(CardsConfig.PS5, new Ps5CardController(this, new CardView(this), ps5, this::openPs5Chooser));
+        if (!Minimal.on) {
+            spotlight = new SpotlightController(this, new CardView(this), 0, 0);
+            news = new NewsController(this, new CardView(this), prefs, 0, 0);
+            weatherCard = new WeatherCardController(this, new CardView(this));
+            homeCards.register(CardsConfig.SPOTLIGHT, spotlight);
+            homeCards.register(CardsConfig.NEWS, news);
+            homeCards.register(CardsConfig.NOW_PLAYING, new NowPlayingController(this, new CardView(this)));
+            homeCards.register(CardsConfig.WEATHER, weatherCard);
+            homeCards.register(CardsConfig.PS5, new Ps5CardController(this, new CardView(this), ps5, this::openPs5Chooser));
+        }
         homeCards.apply();
 
         // The free space sits above the dock so the dock stays at the bottom even with no cards.
@@ -412,14 +427,14 @@ public class MainActivity extends Activity implements AppsHost {
 
         // ---- dock
         dockBand = new FrameLayout(this);
-        dockBand.setBackground(new GlassDrawable(dp(28), 1.2f * d, 96));
+        if (!Minimal.on) dockBand.setBackground(new GlassDrawable(dp(28), 1.2f * d, 96));
         // The frost slice depends on where the band is on screen, so redraw it while the page scrolls.
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             dockBand.invalidate();
             cm.onPageScrolled(y);
             obstacles.scheduleObstacles(); // the dock moves up the screen as the page scrolls
         });
-        dockBand.setClipToOutline(true); // banners scrolling past the ends follow the rounded corners
+        if (!Minimal.on) dockBand.setClipToOutline(true); // banners scrolling past the ends follow the rounded corners
         LinearLayout.LayoutParams dblp = new LinearLayout.LayoutParams(-1, dp(125));
         dblp.bottomMargin = dp(6);
         top.addView(dockBand, dblp);
@@ -430,16 +445,18 @@ public class MainActivity extends Activity implements AppsHost {
 
         // A looping carousel: the selected app stays in the middle and the rest circle around it.
         // A very faint glow behind the middle app; DockCarousel fades it in only while the screen is clean.
-        View shine = new View(this);
-        android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable();
-        glow.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
-        glow.setGradientRadius(dp(120));
-        glow.setColors(new int[]{Color.argb(46, 255, 255, 255), Color.argb(0, 255, 255, 255)});
-        shine.setBackground(glow);
-        shine.setAlpha(0f);
-        dockBand.addView(shine, new FrameLayout.LayoutParams(dp(280), -1, Gravity.CENTER_HORIZONTAL));
         carousel = new DockCarousel(this, dp(180 + 16));
-        carousel.setShine(shine);
+        if (!Minimal.on) {
+            View shine = new View(this);
+            android.graphics.drawable.GradientDrawable glow = new android.graphics.drawable.GradientDrawable();
+            glow.setGradientType(android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT);
+            glow.setGradientRadius(dp(120));
+            glow.setColors(new int[]{Color.argb(46, 255, 255, 255), Color.argb(0, 255, 255, 255)});
+            shine.setBackground(glow);
+            shine.setAlpha(0f);
+            dockBand.addView(shine, new FrameLayout.LayoutParams(dp(280), -1, Gravity.CENTER_HORIZONTAL));
+            carousel.setShine(shine);
+        }
         dockBand.addView(carousel, new FrameLayout.LayoutParams(-1, -1));
 
         // ---- all apps
@@ -539,7 +556,7 @@ public class MainActivity extends Activity implements AppsHost {
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String g = h < 12 ? "GOOD MORNING" : h < 17 ? "GOOD AFTERNOON" : "GOOD EVENING";
         StringBuilder sb = new StringBuilder(g);
-        if (weather != null) {
+        if (weather != null && !Minimal.on) {
             String t = weather.temperatureText();
             if (t != null) sb.append(" • ").append(t);
             sb.append(" • ").append(weather.description());
@@ -619,6 +636,7 @@ public class MainActivity extends Activity implements AppsHost {
 
         grid.removeAllViews();
         gridTiles.clear();
+        gridPictures = false;
         int pageW = getResources().getDisplayMetrics().widthPixels - 2 * dp(PAGE_PAD_DP);
         int cell = pageW / GRID_COLS;
         for (AppEntry e : apps.all) {
@@ -666,6 +684,7 @@ public class MainActivity extends Activity implements AppsHost {
 
     /** Your most-launched app (3+ launches) becomes a spotlight slide with its own artwork. */
     private void updateFavourite() {
+        if (spotlight == null) return;
         List<String> pkgs = new ArrayList<>();
         Set<String> hidden = prefs.hidden();
         for (AppEntry e : apps.all) if (!hidden.contains(e.pkg)) pkgs.add(e.pkg);
@@ -699,6 +718,7 @@ public class MainActivity extends Activity implements AppsHost {
         t.setOnFocusChangeListener((v, has) -> {
             if (!has) return;
             if (inGrid) {
+                if (Minimal.on) loadGridPictures();
                 revealGridTile(t);
                 return;
             }
@@ -706,21 +726,51 @@ public class MainActivity extends Activity implements AppsHost {
             // The first focus after a rebuild snaps into place; after that the ring turns to the new app.
             carousel.select(dockTiles.indexOf(t), carouselPlaced);
             carouselPlaced = true;
-            scroll.smoothScrollTo(0, 0);
+            scrollPage(0);
+            if (Minimal.on) dropGridPictures();
         });
+        // In minimal mode the grid's pictures wait until the grid is actually visited.
+        if (!(Minimal.on && inGrid)) loadPicture(t, e, inGrid);
+        return t;
+    }
+
+    private void loadPicture(final TileView t, final AppEntry e, boolean inGrid) {
         final String key = e.pkg + (inGrid ? "#g" : "#d");
         Bitmap cached = bitmaps.get(key);
         if (cached != null) {
             t.setBitmap(cached);
-        } else {
-            final int w = (int) t.bw, h = (int) t.bh;
-            io.execute(() -> {
-                final Bitmap b = repo.loadBanner(e, w, h);
-                bitmaps.put(key, b);
-                ui.post(() -> { if (t.getTag() == e) t.setBitmap(b); });
-            });
+            return;
         }
-        return t;
+        final boolean minimal = Minimal.on;
+        final int w = (int) t.bw, h = (int) t.bh;
+        io.execute(() -> {
+            Bitmap loaded = repo.loadBanner(e, w, h);
+            final Bitmap b = minimal ? Minimal.tile(loaded) : loaded;
+            bitmaps.put(key, b);
+            ui.post(() -> { if (t.getTag() == e && (!minimal || !inGrid || gridPictures)) t.setBitmap(b); });
+        });
+    }
+
+    private boolean gridPictures;
+
+    private void loadGridPictures() {
+        if (gridPictures) return;
+        gridPictures = true;
+        for (TileView t : gridTiles) loadPicture(t, (AppEntry) t.getTag(), true);
+    }
+
+    /** Back on the dock: All Apps is off screen, so its pictures are not kept. */
+    private void dropGridPictures() {
+        if (!gridPictures) return;
+        gridPictures = false;
+        for (TileView t : gridTiles) {
+            t.setBitmap(null);
+            bitmaps.remove(((AppEntry) t.getTag()).pkg + "#g");
+        }
+    }
+
+    private void scrollPage(int y) {
+        if (Minimal.on) scroll.scrollTo(0, y); else scroll.smoothScrollTo(0, y);
     }
 
     /**
@@ -735,7 +785,7 @@ public class MainActivity extends Activity implements AppsHost {
         int target = top;
         if (r.bottom + dp(40) > top + view) target = r.bottom + dp(40) - view;
         if (r.top - dp(24) < target) target = Math.max(0, r.top - dp(24));
-        scroll.smoothScrollTo(0, target);
+        scrollPage(target);
     }
 
     int scrollY() { return scroll.getScrollY(); }

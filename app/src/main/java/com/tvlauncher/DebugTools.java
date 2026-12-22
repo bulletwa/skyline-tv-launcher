@@ -72,7 +72,7 @@ final class DebugTools {
                 HomeWatcherService.instance.openPanel();
             if (i.hasExtra("perf") && HomeWatcherService.instance != null) // debug: --es perf on|off, same as the setting
                 HomeWatcherService.instance.setPerfOverlay("on".equals(i.getStringExtra("perf")));
-            if (i.hasExtra("style")) a.sky.setStyle(i.getStringExtra("style")); // debug: --es style classic|vangogh
+            if (i.hasExtra("style") && !Minimal.on) a.sky.setStyle(i.getStringExtra("style")); // debug: --es style classic|vangogh
             for (String line : dumpState().split("\n")) Log.i("State", i.getStringExtra("id") + " " + line); // logcat splits lines
             if (i.hasExtra("tree")) for (String line : tree().split("\n")) Log.i("State", i.getStringExtra("id") + " #T#" + line);
             if (i.hasExtra("frame")) dumpFrame(); // debug: the sky surface's own pixels as a PNG, to compare with a screenshot
@@ -110,6 +110,7 @@ final class DebugTools {
                 .append(" inkText=").append((a.ink.inkNow & 0xFFFFFF) == Contrast.DARK_INK ? "dark" : "white")
                 .append(" inkBtn=").append((a.ink.btnInkNow & 0xFFFFFF) == Contrast.DARK_INK ? "dark" : "white");
         sb.append(" scrollY=").append(a.scrollY());
+        sb.append(" minimal=").append(Minimal.on ? "on" : "off");
         sb.append(" home=").append(a.prefs.skylineHome() ? "skyline" : "googletv");
         HomeWatcherService hw = HomeWatcherService.instance;
         sb.append(" perf=").append(hw == null ? "no-service" : hw.perfShown() ? "on[" + hw.perfText() + "]" : "off");

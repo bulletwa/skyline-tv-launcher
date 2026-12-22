@@ -55,6 +55,7 @@ final class HintView extends View {
 
     /** A few gentle nudges downward. */
     void bounce() {
+        if (Minimal.on) return;
         if (anim != null) anim.cancel();
         anim = ValueAnimator.ofFloat(0f, 1f);
         anim.setDuration(420);

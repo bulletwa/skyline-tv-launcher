@@ -27,7 +27,7 @@ final class ObstacleFeed {
      * real objects. Nothing is solid while they are hidden (clean mode).
      */
     void updateObstacles() {
-        if (a.sky == null || a.homeCards == null) return;
+        if (a.sky == null || a.homeCards == null || Minimal.on) return; // nothing falls in minimal mode
         java.util.List<float[]> rects = new java.util.ArrayList<>();
         float k = SkyRenderer.W / (float) a.getResources().getDisplayMetrics().widthPixels;
         if (!a.clean) {

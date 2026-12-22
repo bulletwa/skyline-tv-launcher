@@ -6,6 +6,8 @@ Source: `app/src/main/java/com/tvlauncher/`. Tests: `app/src/test/java/com/tvlau
 
 ## Working on it cheaply (do this first)
 - `tools/tv.sh deploy` build + install (one line, errors only on failure). `tools/tv.sh test` unit tests (one line).
+- The TV's everyday build is `tools/deploy.sh --fast` (shrunk, compiled, no dumps or debug extras). `tv.sh deploy` swaps in the
+  debug build for testing: put `--fast` back when done.
 - `tools/tv.sh keys HOME D OK HOLD BACK s1 ...` sends keys and prints a text dump of the screen: focus, mode, open dialog rows
   (`>` = focused), dock order, header texts, text/icon ink, dialog count, menu/icon geometry and gap, carousel/lift/jiggle numbers.
   Read it first; take a screenshot whenever it can't settle the question (looks, colour, blur, animation, overlap, "does this look odd").
@@ -51,6 +53,8 @@ Apps and settings
   `WeatherLocationDialog`), `Ps5`/`HdmiPick`/`HdmiInputDialog`/`Ps5Banner` (PlayStation HDMI switch), `Pools`, `ImageLoader`.
 
 ## Behaviours worth knowing
+- Minimal mode (`Minimal`, Settings → Minimal mode, debug `--es minimal on|off`): black, clock, grey tiles. Sky, cards, ink,
+  blur, cover picture and animations are never created; keep new features out of it unless essential.
 - Dock is a ring; Up from the dock goes to cards, else clean mode: cards hidden, the dock stays as a compact full-width bar (`CleanMode.DOCK_CLEAN_SCALE`,
   `MainActivity.setDockScale`), the clock block centred at its normal size. In clean mode Left/Right turn the bar without expanding it; Down grows it
   (animated) around the centred app. With cards off the header is centred too.

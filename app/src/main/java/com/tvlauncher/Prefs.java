@@ -44,6 +44,15 @@ final class Prefs {
 
     // ---- home screen cards
 
+    /** The stripped-down "blackboard" home screen, see {@link Minimal}. */
+    boolean minimal() {
+        return "1".equals(sp.getString("minimal", "0"));
+    }
+
+    void setMinimal(boolean on) {
+        sp.edit().putString("minimal", on ? "1" : "0").apply();
+    }
+
     /** Master switch: off gives a clean home screen without cards. */
     boolean cardsShown() {
         return !sp.getString("cards_show", "1").equals("0");

@@ -56,7 +56,7 @@ final class DockCarousel extends FrameLayout {
         if (n == 0) return;
         float target = DockFocus.nearestTarget(position, index, n);
         if (moveAnim != null) moveAnim.cancel();
-        if (!animate || Math.abs(target - position) < 1e-4f) {
+        if (!animate || Minimal.on || Math.abs(target - position) < 1e-4f) {
             position = target;
             apply();
             return;
@@ -79,6 +79,7 @@ final class DockCarousel extends FrameLayout {
     /** Depth-of-field strength: 1 = dock focused, 0 = flat, in between = a softer version (clean mode's subtle highlight). */
     void setFocusAmount(float to) {
         if (amountAnim != null) amountAnim.cancel();
+        if (Minimal.on) return; // the row is always flat
         amountAnim = ValueAnimator.ofFloat(focusAmount, to);
         amountAnim.setDuration(220);
         amountAnim.addUpdateListener(a -> {
@@ -112,6 +113,11 @@ final class DockCarousel extends FrameLayout {
             slide.put(t, delta);
         }
         held.bringToFront();
+        if (Minimal.on) {
+            slide.clear();
+            apply();
+            return;
+        }
         if (slideAnim != null) slideAnim.cancel();
         slideAmount = 1f;
         slideAnim = ValueAnimator.ofFloat(1f, 0f);
@@ -136,6 +142,12 @@ final class DockCarousel extends FrameLayout {
         final TileView old = lifted;
         if (t != null) lifted = t;
         final boolean up = t != null;
+        if (Minimal.on) {
+            liftAmount = up ? 1f : 0f;
+            apply();
+            if (!up) lifted = null;
+            return;
+        }
         liftAnim = ValueAnimator.ofFloat(liftAmount, up ? 1f : 0f);
         liftAnim.setDuration(160);
         liftAnim.addUpdateListener(a -> {
@@ -189,7 +201,7 @@ final class DockCarousel extends FrameLayout {
             t.setTranslationX(DockFocus.evenX(off, focusAmount, pitchPx));
             t.setScaleX(scale);
             t.setScaleY(scale);
-            t.setAlpha(DockFocus.alpha(off, focusAmount) * DockFocus.seamFade(off, n));
+            t.setAlpha(DockFocus.alpha(off, focusAmount) * (Minimal.on ? 1f : DockFocus.seamFade(off, n)));
             t.setDefocus(DockFocus.defocus(off, focusAmount));
         }
     }

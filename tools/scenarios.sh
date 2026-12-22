@@ -45,9 +45,11 @@ check_screens() { # opens Settings and every entry in it, then the All Apps grid
   $T keys OK s1.2 >/dev/null
   top=$($T state); title=$(echo "$top" | head -1 | sed -E 's/.*dialog=([^ ]+ ?[^ ]*) \[.*/\1/')
   expect "settings opens" "$top" "dialogs=1"
-  rows=$(echo "$top" | head -1 | grep -o ' | ' | wc -l); rows=$((rows+1)); [ $rows -gt 9 ] && rows=9
+  rows=$(echo "$top" | head -1 | grep -o ' | ' | wc -l); rows=$((rows+1)); [ $rows -gt 10 ] && rows=10
   iss=$(echo "$top" | grep "issues:" | sed 's/ *issues: //'); expect "settings has no layout issues" "issues: $iss" "issues: none"
   for ((i=0;i<rows;i++)); do
+    # pressing this row would switch the whole screen over
+    $T state | head -1 | grep -q "> Minimal mode" && { $T keys D >/dev/null; continue; }
     st=$($T keys OK s1.2 | head -1); [ "$(echo "$st" | grep -c 'dialogs=1')" = 0 ] && { echo "     entry $i: closed the dialog (an action, skipped)"; adb -s "${TV:-192.168.1.6:5555}" shell 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.tvlauncher/.MainActivity' >/dev/null; sleep 1.5; $T keys HOME s1 U s1 U s1 OK s1 >/dev/null; for ((j=0;j<=i;j++)); do $T keys D >/dev/null; done; continue; }
     full=$($T state); name=$(echo "$full" | head -1 | sed -E 's/.*dialog=(.*) \[.*/\1/'); iss=$(echo "$full" | grep "issues:" | sed 's/ *issues: //')
     expect "screen '$name' has no layout issues" "issues: $iss" "issues: none"

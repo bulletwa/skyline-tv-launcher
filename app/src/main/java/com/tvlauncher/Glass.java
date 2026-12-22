@@ -68,7 +68,19 @@ final class Glass {
      * wallpaper (a SurfaceView clears its area in a software draw, so the wallpaper underneath shows),
      * then blurred so cards and banners show softly through the glass.
      */
+    /** Forgets the wallpaper, so dialogs are plain dark panels. */
+    void clear() {
+        generation++;
+        blurred = null;
+        small = null;
+    }
+
     Bitmap captureBackdrop(View root) {
+        if (Minimal.on) { // plain black behind dialogs: no software drawing and no blur
+            Bitmap black = Bitmap.createBitmap(2, 2, Bitmap.Config.RGB_565);
+            black.eraseColor(Color.BLACK);
+            return black;
+        }
         Bitmap b = Bitmap.createBitmap(BW, BH, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.drawColor(Color.BLACK);

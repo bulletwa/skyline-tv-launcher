@@ -29,9 +29,17 @@ android {
             buildConfigField 'String', 'WAQI_TOKEN', "\"${localProps.getProperty('waqi.token', '').trim()}\""
         }
         release {
-            minifyEnabled false
+            minifyEnabled true // R8: smaller code, fewer classes to load
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
             buildConfigField 'String', 'WAQI_TOKEN', '""'
             signingConfig signingConfigs.debug // the usual debug key: no key to manage, installs over your own build
+        }
+        // For your own TV only (tools/deploy.sh --fast): the release build plus your token. Never publish it.
+        fast {
+            initWith release
+            matchingFallbacks = ['release']
+            buildConfigField 'String', 'WAQI_TOKEN', "\"${localProps.getProperty('waqi.token', '').trim()}\""
         }
     }
 
