@@ -21,6 +21,10 @@ final class SkyController {
     }
 
     private static final long REFRESH_MS = 15 * 60 * 1000L;
+    /** Right after standby the network is often not up yet: a few quick retries before waiting for the next refresh. */
+    private static final long RETRY_MS = 60 * 1000L;
+    private static final int MAX_RETRIES = 3;
+    private int failures;
     private static final double DEFAULT_LAT = 28.61, DEFAULT_LON = 77.21; // until the IP guess arrives
 
     private final Context ctx;
@@ -280,13 +284,21 @@ final class SkyController {
                     prefs.putStr("weather", WeatherParse.encode(w, System.currentTimeMillis()));
                     ui.post(new Runnable() {
                         @Override public void run() {
+                            failures = 0;
                             weather = w;
                             listener.onWeather(w, place);
                             maybeRender(false);
                         }
                     });
                 } catch (Exception e) {
-                    // Offline or API down: keep the last known sky; the next 15 min tick retries.
+                    // Offline or API down: keep the last known sky and try again soon.
+                    ui.post(new Runnable() {
+                        @Override public void run() {
+                            if (!started || ++failures > MAX_RETRIES) return;
+                            ui.removeCallbacks(refresh);
+                            ui.postDelayed(refresh, RETRY_MS);
+                        }
+                    });
                 }
             }
         });
@@ -388,6 +400,10 @@ final class SkyController {
             under.setImageBitmap(b);
             rain.setFrame(frame, false);
             Glass.get().setWallpaper(b);
+            if (pending) { // something changed while the very first picture was being drawn
+                pending = false;
+                maybeRender(false);
+            }
             return;
         }
         fading = true;

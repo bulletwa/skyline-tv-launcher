@@ -3,7 +3,10 @@
 ## Prerequisites
 - `openjdk@17` and Android SDK platform 33 (Homebrew paths are set in `tools/deploy.sh`; SDK path in `local.properties`).
 - The TV reachable over ADB (default `192.168.1.6:5555`).
-- Optional WAQI token for real air-quality readings: copy `local.properties.example` to `local.properties`.
+- Optional WAQI token for real air-quality readings: copy `local.properties.example` to `local.properties`. It is built
+  into debug APKs only, so a release build can be shared. Debug launch extras also work in debug builds only.
+- Release signing: set `release.storeFile`, `release.storePassword`, `release.keyAlias` and `release.keyPassword` in
+  `local.properties`, then `./gradlew assembleRelease`.
 
 ## Build, test, deploy
 ```bash
@@ -41,6 +44,6 @@ Scene previews are not saved; choose a wallpaper in Settings to keep one. Quote 
 
 Text first, pictures last. `tools/tv.sh keys HOME D D OK` sends keys and prints one short state dump
 (focus, mode, open dialog rows with `>` on the focused one, dock order, header texts, ink, cards). It comes from a debug-only
-broadcast (`am broadcast -a com.tvlauncher.DUMP`, handled in `MainActivity.dumpState`). Other commands: `state`, `shot [width]`
+broadcast (`am broadcast -a com.tvlauncher.DUMP`, handled in `DebugTools.dumpState`). Other commands: `state`, `shot [width]`
 (small JPEG), `deploy` and `test` (one line each unless they fail), `dock`, `logs`, `perf`. Look at a screenshot only for things
 text cannot show: colours, blur, animation, overlap.

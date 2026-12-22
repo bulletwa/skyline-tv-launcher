@@ -19,7 +19,7 @@ final class RoundButton extends View {
     private final RectF oval = new RectF();
     private LinearGradient grad;
     private int gradInk, gradH;
-    private int ink = Color.WHITE; // glyph, outline and fill tint; follows the sky (see MainActivity.applyInk)
+    private int ink = Color.WHITE; // glyph, outline and fill tint; follows the sky (see InkController.applyInk)
 
     /** White on dark skies, dark on bright ones. */
     void setInk(int rgb) {

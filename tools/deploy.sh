@@ -13,7 +13,6 @@ SVC=$P/$P.HomeWatcherService
 adb connect "$S" >/dev/null
 adb -s "$S" install -r app/build/outputs/apk/debug/app-debug.apk | tail -1
 adb -s "$S" shell appops set $P SYSTEM_ALERT_WINDOW allow
-adb -s "$S" shell pm grant $P android.permission.WRITE_SECURE_SETTINGS 2>/dev/null || true
 
 # The service only binds reliably while our process is alive, so start the app first.
 adb -s "$S" shell am start -n $P/.MainActivity >/dev/null

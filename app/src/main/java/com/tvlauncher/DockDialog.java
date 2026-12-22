@@ -53,7 +53,11 @@ final class DockDialog {
         dlg.button("Done", null, false);
         dlg.onClosed(() -> {
             if (reset) host.saveDock(null);
-            else if (!dock.equals(host.dock())) host.saveDock(new ArrayList<>(dock));
+            else {
+                List<String> saved = host.dock();
+                List<String> next = ListOps.keepUnshown(saved, dock, p -> find(p) == null || host.hidden().contains(p));
+                if (!next.equals(saved)) host.saveDock(next);
+            }
         });
         render(0);
     }

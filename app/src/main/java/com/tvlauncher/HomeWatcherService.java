@@ -1,12 +1,16 @@
 package com.tvlauncher;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -69,7 +73,7 @@ public class HomeWatcherService extends AccessibilityService {
                 cover = null;
             }
         }
-        main.postDelayed(removeCover, Math.max(2500, debugHoldMs)); // safety: never leave it up if the launcher fails to start
+        main.postDelayed(removeCover, Math.max(HomeRetry.WAIT_MS + 500, debugHoldMs)); // safety: never leave it up if the launcher fails to start
     }
 
     private void hideCover() {
@@ -89,6 +93,7 @@ public class HomeWatcherService extends AccessibilityService {
         launcherResumed = true;
         final HomeWatcherService s = instance;
         if (s == null) return;
+        s.stopRetrying();
         s.main.removeCallbacks(s.removeCover);
         s.main.postDelayed(s.removeCover, Math.max(160, debugHoldMs));
     }
@@ -97,6 +102,9 @@ public class HomeWatcherService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        IntentFilter f = new IntentFilter(Intent.ACTION_DREAMING_STARTED);
+        f.addAction(Intent.ACTION_DREAMING_STOPPED);
+        registerReceiver(dreams, f);
         if (new Prefs(this).perfOverlay()) setPerfOverlay(true);
         // After a reboot Google's home is already up before this service binds, so no window event ever arrives for it.
         if (SystemClock.elapsedRealtime() < 3 * 60_000 && !launcherResumed && new Prefs(this).skylineHome()) takeOverHome();
@@ -104,7 +112,13 @@ public class HomeWatcherService extends AccessibilityService {
 
     @Override
     public boolean onUnbind(Intent intent) {
+        stopRetrying();
         hideCover();
+        main.removeCallbacks(homeHold);
+        try {
+            unregisterReceiver(dreams);
+        } catch (IllegalArgumentException ignored) {
+        }
         if (perf != null) perf.hide();
         main.removeCallbacks(muteCheck);
         if (instance == this) instance = null;
@@ -143,6 +157,11 @@ public class HomeWatcherService extends AccessibilityService {
     protected boolean onKeyEvent(KeyEvent e) {
         int a = e.getAction();
         if (a != KeyEvent.ACTION_DOWN && a != KeyEvent.ACTION_UP) return false;
+        if (e.getKeyCode() == KeyEvent.KEYCODE_HOME) return onHomeKey(a == KeyEvent.ACTION_DOWN, e.getRepeatCount());
+        if (a == KeyEvent.ACTION_DOWN && retry.pending()) {
+            stopRetrying(); // the user is doing something else now: do not pull them back
+            hideCover();
+        }
         if (muteHold.swallow(e.getKeyCode(), a == KeyEvent.ACTION_DOWN)) {
             if (a == KeyEvent.ACTION_UP) muteHold.onKey(e.getKeyCode(), false, 0);
             return true;
@@ -153,6 +172,51 @@ public class HomeWatcherService extends AccessibilityService {
             main.postDelayed(muteCheck, KeyHold.HOLD_MS + 30);
         }
         return false;
+    }
+
+    // ------------------------------------------------------------------ the Home key
+
+    /*
+     * Home is taken before the system sees it. Left to the system, Google TV's home opens first and ours follows, which
+     * shows as a flicker. Holding the key no longer reaches the system either, so the panel it opened is opened here.
+     */
+    private static final long HOME_HOLD_MS = 450;
+    private boolean homeOurs, homeHeld, dreaming;
+
+    private final Runnable homeHold = new Runnable() {
+        @Override public void run() {
+            homeHeld = true;
+            openPanel();
+        }
+    };
+
+    private final BroadcastReceiver dreams = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            dreaming = Intent.ACTION_DREAMING_STARTED.equals(i.getAction());
+        }
+    };
+
+    private boolean onHomeKey(boolean down, int repeat) {
+        if (down && repeat == 0) {
+            // In the screensaver, or with the screen off, the system's own handling is what wakes the TV.
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            homeOurs = new Prefs(this).skylineHome() && !dreaming && pm.isInteractive();
+            homeHeld = false;
+            main.removeCallbacks(homeHold);
+            if (homeOurs) main.postDelayed(homeHold, HOME_HOLD_MS);
+        }
+        if (!homeOurs) return false;
+        if (!down) {
+            main.removeCallbacks(homeHold);
+            if (!homeHeld) takeOverHome();
+        }
+        return true;
+    }
+
+    boolean openPanel() {
+        boolean ok = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+        Log.i("HomeWatcher", "Home held: notification panel " + (ok ? "asked for" : "refused"));
+        return ok;
     }
 
     boolean sleepNow() {
@@ -169,14 +233,40 @@ public class HomeWatcherService extends AccessibilityService {
         takeOverHome();
     }
 
+    private final HomeRetry retry = new HomeRetry();
+
     private final Runnable retryTakeOver = new Runnable() {
         @Override public void run() {
-            if (!launcherResumed && new Prefs(HomeWatcherService.this).skylineHome()) takeOverHome();
+            if (!launcherResumed && new Prefs(HomeWatcherService.this).skylineHome()) startLauncher();
         }
     };
 
+    /** Runs a while after each start: if the system held it back and we are still not up, ask again. */
+    private final Runnable checkTakeOver = new Runnable() {
+        @Override public void run() {
+            if (launcherResumed || !new Prefs(HomeWatcherService.this).skylineHome()) return;
+            if (retry.next()) {
+                Log.i("HomeWatcher", "launcher not up yet, asking again");
+                startLauncher();
+            } else {
+                hideCover();
+            }
+        }
+    };
+
+    private void stopRetrying() {
+        retry.cancel();
+        main.removeCallbacks(retryTakeOver);
+        main.removeCallbacks(checkTakeOver);
+    }
+
     /** Covers the stock home and starts our launcher; used when its window appears and when this service connects. */
     private void takeOverHome() {
+        retry.begin();
+        startLauncher();
+    }
+
+    private void startLauncher() {
         showCover(); // first, before anything else: the quicker it is up the less of the stock home is seen
         long now = System.currentTimeMillis();
         if (now - lastStart < 700) {
@@ -187,6 +277,8 @@ public class HomeWatcherService extends AccessibilityService {
             return;
         }
         lastStart = now;
+        main.removeCallbacks(checkTakeOver);
+        if (!launcherResumed) main.postDelayed(checkTakeOver, HomeRetry.WAIT_MS);
         Intent i = new Intent(this, MainActivity.class)
                 .addCategory(Intent.CATEGORY_HOME)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT

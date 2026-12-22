@@ -40,14 +40,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity implements AppsHost {
-    private static final int GRID_COLS = 4;
+    static final int GRID_COLS = 4;
     static final int PAGE_PAD_DP = 48;
-    private static final String[] PREFERRED = {
-            "com.google.android.youtube.tv", "com.netflix.ninja", "com.amazon.amazonvideo.livingroom",
-            "com.disney.disneyplus", "in.startv.hotstar", "com.google.android.youtube.tvmusic",
-            "com.spotify.tv.android", "com.plexapp.android", "com.android.vending",
-            "com.google.android.apps.youtube.music", "org.xbmc.kodi"
-    };
 
     float d;
     Prefs prefs;
@@ -68,6 +62,7 @@ public class MainActivity extends Activity implements AppsHost {
     final ObstacleFeed obstacles = new ObstacleFeed(this);
     final DockEditor edit = new DockEditor(this);
     final DebugTools dbg = new DebugTools(this);
+    private final KeyRouter keys = new KeyRouter(this);
     boolean headerGrown;
     DockCarousel carousel;
     private boolean carouselPlaced; // false until the first focus after a rebuild, which snaps instead of animating
@@ -92,9 +87,9 @@ public class MainActivity extends Activity implements AppsHost {
     boolean started;
     final List<TileView> dockTiles = new ArrayList<>();
     final List<TileView> gridTiles = new ArrayList<>();
-    private List<AppEntry> allApps = new ArrayList<>();
+    AppList apps;
     List<AppEntry> dockApps = new ArrayList<>();
-    private TileView lastDockFocus;
+    TileView lastDockFocus;
     private boolean firstFocusDone;
 
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("h:mm a", Locale.ENGLISH);
@@ -121,14 +116,21 @@ public class MainActivity extends Activity implements AppsHost {
         reclaimHome(getIntent());
         repo = new AppRepo(this);
         ps5 = new Ps5(this, prefs);
+        apps = new AppList(prefs, ps5);
         buildUi();
+        // For the whole life of the screen: apps are usually installed while we are not visible (Play Store in front).
+        IntentFilter p = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        p.addAction(Intent.ACTION_PACKAGE_REMOVED);
+        p.addAction(Intent.ACTION_PACKAGE_REPLACED);
+        p.addDataScheme("package");
+        registerReceiver(pkgChange, p);
         reloadApps();
         applySceneExtra(getIntent());
     }
 
     /** `am start -n com.tvlauncher/.MainActivity --es scene rain` previews a fixed sky; `--es scene auto` resets. */
     private void applySceneExtra(Intent i) {
-        if (i == null) return;
+        if (i == null || !BuildConfig.DEBUG) return; // any app can send these extras to this exported activity
         // `--es ink dark` / `--es ink white` force the text colour to check how each looks; `--es ink auto` hands it back
         if (i.hasExtra("ink")) {
             String v = i.getStringExtra("ink");
@@ -166,11 +168,6 @@ public class MainActivity extends Activity implements AppsHost {
         t.addAction(Intent.ACTION_TIME_CHANGED);
         t.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         registerReceiver(tick, t);
-        IntentFilter p = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
-        p.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        p.addAction(Intent.ACTION_PACKAGE_REPLACED);
-        p.addDataScheme("package");
-        registerReceiver(pkgChange, p);
         if (BuildConfig.DEBUG) registerReceiver(dbg.dumpReceiver, new IntentFilter("com.tvlauncher.DUMP"));
         updateClock();
         started = true;
@@ -178,7 +175,7 @@ public class MainActivity extends Activity implements AppsHost {
         obstacles.scheduleObstacles();
         refreshPlayStation(); // a console may have been plugged in or renamed while we were away
         sky.start();
-        homeCards.start();
+        if (!clean) homeCards.start();
         hint.bounce();
         if (clean) {
             ui.removeCallbacks(cm.cleanNudge);
@@ -195,6 +192,7 @@ public class MainActivity extends Activity implements AppsHost {
         // A picture of the home screen for the cover that hides Google TV's home on the way back (clock left out: it
         // would be out of date). Taken first, while everything is still drawn.
         HomeWatcherService.launcherResumed = false;
+        ink.stop(); // under a translucent panel onStop never comes
         if (started && !isFinishing()) HomeSnapshot.capture(rootView, sky.currentBitmap(), headerLeft);
         super.onPause();
         sky.pauseAnimation();
@@ -210,7 +208,8 @@ public class MainActivity extends Activity implements AppsHost {
         HomeWatcherService.launcherShown();
         sky.resumeAnimation();
         if (started) {
-            homeCards.start();
+            ink.start();
+            if (!clean) homeCards.start();
             if (clean) ui.postDelayed(cm.cleanNudge, CleanMode.CLEAN_NUDGE_MS);
         }
         obstacles.scheduleObstacles();
@@ -240,8 +239,13 @@ public class MainActivity extends Activity implements AppsHost {
         sky.stop();
         homeCards.stop();
         unregisterReceiver(tick);
-        unregisterReceiver(pkgChange);
         if (BuildConfig.DEBUG) unregisterReceiver(dbg.dumpReceiver);
+    }
+
+    @Override
+    protected void onDestroy() {
+        unregisterReceiver(pkgChange);
+        super.onDestroy();
     }
 
     /** Opening Skyline from Google TV's app row (not via Home) switches Home back to Skyline. */
@@ -255,6 +259,8 @@ public class MainActivity extends Activity implements AppsHost {
         reclaimHome(intent);
         applySceneExtra(intent);
         if (intent != null && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            if (edit.moving) edit.endMove(false);
+            GlassDialog.closeAll();
             if (clean) cm.exitClean(); else focusRecentDock();
         }
     }
@@ -508,7 +514,7 @@ public class MainActivity extends Activity implements AppsHost {
     public void cardsChanged() {
         boolean wasStarted = started;
         homeCards.apply();
-        if (wasStarted) homeCards.start();
+        if (wasStarted && !clean) homeCards.start();
         if (clean && homeCards.any()) cm.exitClean();
         else if (!clean && !dockTiles.isEmpty()) focusRecentDock();
         obstacles.scheduleObstacles();
@@ -543,55 +549,29 @@ public class MainActivity extends Activity implements AppsHost {
 
     private void reloadApps() {
         io.execute(() -> {
-            final List<AppEntry> apps = repo.queryApps();
+            final List<AppEntry> found = repo.queryApps();
             ui.post(() -> {
-                applyPlayStation(apps);
+                apps.set(found);
                 rebuildLists();
             });
         });
     }
 
-    private AppEntry find(String pkg) {
-        for (AppEntry e : allApps) if (e.pkg.equals(pkg)) return e;
-        return null;
-    }
-
     // ---------------------------------------------------------------- PlayStation entry
-
-    /**
-     * Sets {@code allApps} to the installed apps plus, when the TV has a PlayStation on an HDMI input, a
-     * "PlayStation 5" entry. The first time it is found it is also added to the end of the dock (once; if you
-     * later remove it, it stays removed).
-     */
-    private void applyPlayStation(List<AppEntry> apps) {
-        List<AppEntry> out = new ArrayList<>(apps);
-        Ps5.Info p = ps5.find();
-        if (p != null) {
-            out.add(AppEntry.playStation(p.name, p.port()));
-            java.util.Collections.sort(out, (a, b) -> a.label.compareToIgnoreCase(b.label));
-        }
-        allApps = out;
-        if (p != null && !prefs.str("ps5_dock_added", "").equals("1")) {
-            List<String> dock = new ArrayList<>(currentDockPkgs());
-            if (!dock.contains(Ps5.DOCK_ID)) dock.add(Ps5.DOCK_ID);
-            prefs.setDock(dock);
-            prefs.putStr("ps5_dock_added", "1");
-        }
-    }
 
     /** Re-checks the console (it may have been plugged in, renamed or re-chosen); rebuilds only if that changed. */
     private void refreshPlayStation() {
-        if (allApps.isEmpty()) return; // the first app load will include it
+        if (apps.all.isEmpty()) return; // the first app load will include it
         Ps5.Info p = ps5.find();
-        AppEntry cur = find(Ps5.DOCK_ID);
+        AppEntry cur = apps.find(Ps5.DOCK_ID);
         String was = cur == null ? "" : cur.label + "|" + cur.detail;
         String now = p == null ? "" : p.name + "|" + p.port();
         if (was.equals(now)) return;
-        List<AppEntry> apps = new ArrayList<>(allApps);
-        if (cur != null) apps.remove(cur);
+        List<AppEntry> next = new ArrayList<>(apps.all);
+        if (cur != null) next.remove(cur);
         bitmaps.remove(Ps5.DOCK_ID + "#d");
         bitmaps.remove(Ps5.DOCK_ID + "#g");
-        applyPlayStation(apps);
+        apps.set(next);
         rebuildLists();
     }
 
@@ -606,23 +586,22 @@ public class MainActivity extends Activity implements AppsHost {
         new HdmiInputDialog(this, prefs, ps5, this::playStationChanged).dialog().show();
     }
 
-    List<String> currentDockPkgs() {
-        List<String> saved = prefs.dock();
-        if (saved != null) return saved;
-        List<String> out = new ArrayList<>();
-        for (String p : PREFERRED) if (find(p) != null) out.add(p);
-        for (AppEntry e : allApps) {
-            if (out.size() >= 8) break;
-            if (!out.contains(e.pkg)) out.add(e.pkg);
-        }
-        return out;
-    }
-
     void rebuildLists() {
+        if (edit.moving) { // an app was installed or removed while one was being carried
+            edit.moving = false;
+            edit.liftOff();
+        }
+        // Where the user was, so that a rebuild does not throw them back to the first app.
+        View f = getCurrentFocus();
+        boolean wasInGrid = f != null && gridTiles.contains(f), onDock = f != null && dockTiles.contains(f);
+        int gridIdx = wasInGrid ? gridTiles.indexOf(f) : -1;
+        String gridPkg = wasInGrid ? ((AppEntry) f.getTag()).pkg : null;
+        int dockIdx = lastDockFocus == null ? -1 : dockTiles.indexOf(lastDockFocus);
+        String dockPkg = lastDockFocus == null ? null : ((AppEntry) lastDockFocus.getTag()).pkg;
         Set<String> hidden = prefs.hidden();
         dockApps = new ArrayList<>();
-        for (String p : currentDockPkgs()) {
-            AppEntry e = find(p);
+        for (String p : apps.dockPkgs()) {
+            AppEntry e = apps.find(p);
             if (e != null && !hidden.contains(p)) dockApps.add(e);
         }
 
@@ -634,7 +613,7 @@ public class MainActivity extends Activity implements AppsHost {
         gridTiles.clear();
         int pageW = getResources().getDisplayMetrics().widthPixels - 2 * dp(PAGE_PAD_DP);
         int cell = pageW / GRID_COLS;
-        for (AppEntry e : allApps) {
+        for (AppEntry e : apps.all) {
             if (hidden.contains(e.pkg)) continue;
             TileView t = makeTile(e, true);
             t.setCellWidth(cell);
@@ -645,6 +624,8 @@ public class MainActivity extends Activity implements AppsHost {
         updateFavourite();
         carouselPlaced = false;
         lastDockFocus = null;
+        int dockKeep = indexAfterRebuild(dockTiles, dockPkg, dockIdx);
+        if (dockKeep >= 0 && firstFocusDone) lastDockFocus = dockTiles.get(dockKeep);
         if (clean) {
             // The dock was just edited from clean mode: bring it back rather than park focus on hidden tiles.
             firstFocusDone = true;
@@ -652,17 +633,32 @@ public class MainActivity extends Activity implements AppsHost {
         } else if (!firstFocusDone && !dockTiles.isEmpty()) {
             firstFocusDone = true;
             focusRecentDock();
-        } else if (!dockTiles.isEmpty()) {
-            dockTiles.get(0).requestFocus();
+        } else if (wasInGrid && !gridTiles.isEmpty()) {
+            gridTiles.get(indexAfterRebuild(gridTiles, gridPkg, gridIdx)).requestFocus();
+        } else if (dockKeep >= 0) {
+            if (onDock || f == null) {
+                dockTiles.get(dockKeep).requestFocus();
+            } else { // focus is on a card or a header button: leave it there
+                carousel.select(dockKeep, false);
+                carouselPlaced = true;
+            }
         }
     }
+
+    /** The tile for the same app, else the one now at its old place; -1 when there are no tiles. */
+    private static int indexAfterRebuild(List<TileView> tiles, String pkg, int oldIndex) {
+        for (int i = 0; i < tiles.size(); i++) if (((AppEntry) tiles.get(i).getTag()).pkg.equals(pkg)) return i;
+        return tiles.isEmpty() ? -1 : Math.max(0, Math.min(tiles.size() - 1, oldIndex));
+    }
+
 
     /** Your most-launched app (3+ launches) becomes a spotlight slide with its own artwork. */
     private void updateFavourite() {
         List<String> pkgs = new ArrayList<>();
-        for (AppEntry e : allApps) pkgs.add(e.pkg);
+        Set<String> hidden = prefs.hidden();
+        for (AppEntry e : apps.all) if (!hidden.contains(e.pkg)) pkgs.add(e.pkg);
         String fav = prefs.favourite(pkgs, 3);
-        final AppEntry e = fav == null ? null : find(fav);
+        final AppEntry e = fav == null ? null : apps.find(fav);
         if (e == null) {
             spotlight.setFavourite(null);
             return;
@@ -733,7 +729,7 @@ public class MainActivity extends Activity implements AppsHost {
     int scrollY() { return scroll.getScrollY(); }
 
     /** Clean mode: Left/Right turn the compact dock ring a step; the bar stays small and nothing is highlighted. */
-    private void turnCleanDock(int dir) {
+    void turnCleanDock(int dir) {
         if (dockTiles.isEmpty()) return;
         int cur = lastDockFocus == null ? -1 : dockTiles.indexOf(lastDockFocus);
         int next = DockFocus.step(Math.max(cur, 0), dir, dockTiles.size());
@@ -742,7 +738,7 @@ public class MainActivity extends Activity implements AppsHost {
     }
 
     /** Clean mode: OK opens the app that is in the middle of the compact bar. */
-    private void launchCleanDock() {
+    void launchCleanDock() {
         if (lastDockFocus != null && lastDockFocus.getTag() instanceof AppEntry) launch((AppEntry) lastDockFocus.getTag());
     }
 
@@ -800,9 +796,9 @@ public class MainActivity extends Activity implements AppsHost {
 
     // AppsHost: what the settings dialogs need from the home screen.
 
-    @Override public List<AppEntry> apps() { return allApps; }
+    @Override public List<AppEntry> apps() { return apps.all; }
 
-    @Override public List<String> dock() { return new ArrayList<>(currentDockPkgs()); }
+    @Override public List<String> dock() { return new ArrayList<>(apps.dockPkgs()); }
 
     @Override
     public void saveDock(List<String> pkgs) {
@@ -818,19 +814,23 @@ public class MainActivity extends Activity implements AppsHost {
         rebuildLists();
     }
 
-    private void showAppOptions(final AppEntry e) {
-        final List<String> dock = new ArrayList<>(currentDockPkgs());
+    void showAppOptions(final AppEntry e) {
+        final List<String> dock = new ArrayList<>(apps.dockPkgs());
         final boolean inDock = dock.contains(e.pkg);
         GlassDialog dlg = new GlassDialog(this, 420).title(e.label);
         if (!inDock) {
             dlg.row("Move into dock", null, () -> { dock.add(e.pkg); prefs.setDock(dock); rebuildLists(); });
         } else {
             final int idx = dock.indexOf(e.pkg);
-            if (idx > 0) {
-                dlg.row("Move left", null, () -> { dock.remove(idx); dock.add(idx - 1, e.pkg); prefs.setDock(dock); rebuildLists(); });
+            int l = idx - 1, r = idx + 1;
+            while (l >= 0 && apps.notShown(dock.get(l))) l--;
+            while (r < dock.size() && apps.notShown(dock.get(r))) r++;
+            final int left = l, right = r;
+            if (left >= 0) {
+                dlg.row("Move left", null, () -> { dock.remove(idx); dock.add(left, e.pkg); prefs.setDock(dock); rebuildLists(); });
             }
-            if (idx < dock.size() - 1) {
-                dlg.row("Move right", null, () -> { dock.remove(idx); dock.add(idx + 1, e.pkg); prefs.setDock(dock); rebuildLists(); });
+            if (right < dock.size()) {
+                dlg.row("Move right", null, () -> { dock.remove(idx); dock.add(right, e.pkg); prefs.setDock(dock); rebuildLists(); });
             }
             dlg.row("Remove from dock", null, () -> { dock.remove(e.pkg); prefs.setDock(dock); rebuildLists(); });
         }
@@ -852,142 +852,10 @@ public class MainActivity extends Activity implements AppsHost {
     // ---------------------------------------------------------------- keys
     // (see the D-pad rules below: Up/Down move between header, cards, dock and apps; sideways never leaves a row)
 
-    private void focusDock() {
-        if (lastDockFocus != null) lastDockFocus.requestFocus();
-        else if (!dockTiles.isEmpty()) dockTiles.get(0).requestFocus();
-    }
-
-    /**
-     * Pressing Left/Right at the end of a row must stay in that row. Without this the focus search finds the
-     * nearest focusable thing in that direction and jumps into the dock from the cards or header.
-     */
-    private boolean atSideEdge(View f, int key) {
-        boolean left = key == KeyEvent.KEYCODE_DPAD_LEFT;
-        List<? extends View> row = null;
-        if (headerButtons.contains(f)) row = headerButtons;
-        else if (homeCards.visibleViews().contains(f)) row = homeCards.visibleViews();
-        if (row != null) {
-            int i = row.indexOf(f);
-            return left ? i == 0 : i == row.size() - 1;
-        }
-        int g = gridTiles.indexOf(f);
-        if (g >= 0) return left ? g % GRID_COLS == 0 : g % GRID_COLS == GRID_COLS - 1 || g == gridTiles.size() - 1;
-        return false;
-    }
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent ev) {
-        if (ev.getAction() != KeyEvent.ACTION_DOWN) {
-            int uk = ev.getKeyCode();
-            if (edit.swallowCenterUp && (uk == KeyEvent.KEYCODE_DPAD_CENTER || uk == KeyEvent.KEYCODE_ENTER)) {
-                edit.swallowCenterUp = false; // the OK that dropped an app must not also open it
-                return true;
-            }
-            if (uk == KeyEvent.KEYCODE_DPAD_CENTER || uk == KeyEvent.KEYCODE_ENTER) ui.removeCallbacks(edit.holdOpen);
-            if (edit.moving) return true;
-            // In clean mode nothing is highlighted: swallow the key-up so it cannot click something unseen.
-            return clean && getCurrentFocus() == cleanAnchor || super.dispatchKeyEvent(ev);
-        }
-        View f = getCurrentFocus();
-        int k = ev.getKeyCode();
-        List<CardView> cards = homeCards.visibleViews();
-
-        // A fresh OK press forgets any release that was meant to be swallowed but went to a dialog instead.
-        if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && ev.getRepeatCount() == 0 && !edit.moving) edit.swallowCenterUp = false;
-        if (edit.moving) { // carrying a dock app: only these keys do anything
-            if (k == KeyEvent.KEYCODE_DPAD_LEFT) edit.moveStep(-1);
-            else if (k == KeyEvent.KEYCODE_DPAD_RIGHT) edit.moveStep(1);
-            else if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { edit.endMove(true); edit.swallowCenterUp = true; }
-            else if (k == KeyEvent.KEYCODE_BACK) edit.endMove(false);
-            return true;
-        }
-
-        if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && ev.getRepeatCount() == 0
-                && f instanceof TileView && dockTiles.contains(f) && !edit.moving) {
-            ui.removeCallbacks(edit.holdOpen);
-            ui.postDelayed(edit.holdOpen, edit.HOLD_MS); // the system waits ~500 ms for a long press; a edit.held OK feels quicker at 300
-        }
-        // Holding OK on a dock app: the first repeat opens its menu; the release afterwards must not open the app.
-        if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && ev.getRepeatCount() > 0
-                && f instanceof TileView && dockTiles.contains(f)) {
-            if (!edit.swallowCenterUp) {
-                edit.swallowCenterUp = true;
-                f.setPressed(false);
-                edit.showDockMenu((AppEntry) f.getTag());
-            }
-            return true;
-        }
-        if (k == KeyEvent.KEYCODE_MENU && f instanceof TileView) {
-            showAppOptions((AppEntry) f.getTag());
-            return true;
-        }
-        if (k == KeyEvent.KEYCODE_BACK) {
-            if (clean) cm.exitClean();
-            else if (!dockTiles.isEmpty()) focusRecentDock();
-            return true;
-        }
-        if (f == null) return super.dispatchKeyEvent(ev);
-
-        // ---- clean mode: apps hidden, header only
-        if (clean) {
-            if (f == cleanAnchor) {
-                if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) turnCleanDock(k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-                else if ((k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) && ev.getRepeatCount() == 0) launchCleanDock();
-                else if (k == KeyEvent.KEYCODE_DPAD_DOWN) cm.exitClean();
-                else if (k == KeyEvent.KEYCODE_DPAD_UP) headerButtons.get(headerButtons.size() - 1).requestFocus();
-                return true; // nothing else does anything while the screen is clean
-            }
-            if (headerButtons.contains(f) && k == KeyEvent.KEYCODE_DPAD_DOWN) {
-                cm.exitClean();
-                return true;
-            }
-        }
-
-        // ---- the dock is a ring: Left/Right turn it and never reach an end
-        if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && dockTiles.contains(f)) {
-            int next = DockFocus.step(dockTiles.indexOf(f), k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1, dockTiles.size());
-            dockTiles.get(next).requestFocus();
-            return true; // the stock focus search cannot see the carousel's edit.moving apps, so we do the edit.moving
-        }
-
-        // ---- left/right in the other rows never leave the row they are in
-        if ((k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT) && atSideEdge(f, k)) return true;
-
-        if (k == KeyEvent.KEYCODE_DPAD_UP) {
-            if (headerButtons.contains(f)) { // the top of the screen: one more Up hides everything but the clock
-                if (prefs.cleanOnUp()) cm.enterClean();
-                return true;
-            }
-            if (cards.contains(f)) {
-                headerButtons.get(Math.min(cards.indexOf(f), headerButtons.size() - 1)).requestFocus();
-                return true;
-            }
-            if (dockTiles.contains(f)) {
-                if (!cards.isEmpty()) cards.get(0).requestFocus();
-                else if (prefs.cleanOnUp()) cm.enterClean();
-                else headerButtons.get(headerButtons.size() - 1).requestFocus();
-                return true;
-            }
-            if (gridTiles.contains(f) && gridTiles.indexOf(f) < GRID_COLS && lastDockFocus != null) {
-                lastDockFocus.requestFocus();
-                return true;
-            }
-        }
-        if (k == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (headerButtons.contains(f)) {
-                if (!cards.isEmpty()) cards.get(Math.min(headerButtons.indexOf(f), cards.size() - 1)).requestFocus();
-                else focusDock();
-                return true;
-            }
-            if (cards.contains(f)) {
-                focusDock();
-                return true;
-            }
-            if (dockTiles.contains(f)) {
-                if (!gridTiles.isEmpty()) gridTiles.get(0).requestFocus();
-                return true;
-            }
-        }
-        return super.dispatchKeyEvent(ev);
+        Boolean handled = keys.handle(ev);
+        return handled != null ? handled : super.dispatchKeyEvent(ev);
     }
 }

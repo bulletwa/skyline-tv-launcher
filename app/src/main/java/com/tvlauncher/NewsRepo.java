@@ -156,7 +156,7 @@ final class NewsRepo {
                             refresh(true);
                             return;
                         }
-                        if (merged.isEmpty() && !stories.isEmpty()) return; // keep what we had when offline
+                        if (merged.isEmpty() && !stories.isEmpty() && !channels.isEmpty()) return; // keep what we had when offline
                         stories = merged;
                         lastFetch = System.currentTimeMillis();
                         listener.onStories(merged);

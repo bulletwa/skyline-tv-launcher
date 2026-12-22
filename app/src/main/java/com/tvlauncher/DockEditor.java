@@ -35,7 +35,7 @@ final class DockEditor {
         dlg.compactRow("Open app", () -> a.launch(e));
         dlg.compactRow("Move", () -> startMove());
         dlg.compactRow("Remove", () -> {
-            List<String> dock = new ArrayList<>(a.currentDockPkgs());
+            List<String> dock = new ArrayList<>(a.apps.dockPkgs());
             dock.remove(e.pkg);
             a.prefs.setDock(dock);
             a.rebuildLists();
@@ -95,8 +95,8 @@ final class DockEditor {
         liftOff();
         if (keep) {
             List<String> dock = new ArrayList<>();
-            for (AppEntry a : a.dockApps) dock.add(a.pkg);
-            a.prefs.setDock(dock);
+            for (AppEntry app : a.dockApps) dock.add(app.pkg);
+            a.prefs.setDock(ListOps.keepUnshown(a.apps.dockPkgs(), dock, a.apps::notShown));
             return;
         }
         View f = a.getCurrentFocus();

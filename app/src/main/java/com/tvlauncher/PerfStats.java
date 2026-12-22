@@ -56,7 +56,7 @@ final class PerfStats {
     }
 
     static String fpsLine(int fps) {
-        return fps < 0 ? "FPS  --" : "FPS  " + fps;
+        return fps < 0 ? "UI Hz  --" : "UI Hz  " + fps; // this process's vsync callbacks, not the front app's frames
     }
 
     /** FPS from a frame count over an interval; -1 when the interval is too short to trust. */

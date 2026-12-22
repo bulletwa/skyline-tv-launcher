@@ -39,6 +39,12 @@ final class GlassDialog extends Dialog {
     static GlassDialog top;
     /** How many are showing (should never be more than one). */
     static int open;
+    private static final java.util.List<GlassDialog> showing = new java.util.ArrayList<>();
+
+    /** Home was pressed: no dialog stays over the home screen. */
+    static void closeAll() {
+        for (GlassDialog g : new java.util.ArrayList<>(showing)) g.dismiss();
+    }
     private int anchorLeft = -1, anchorTop;
     private final java.util.List<Runnable> closed = new java.util.ArrayList<>();
 
@@ -47,6 +53,7 @@ final class GlassDialog extends Dialog {
         act = a;
         setOnDismissListener(di -> {
             if (top == this) top = null;
+            showing.remove(this);
             open = Math.max(0, open - 1);
             for (Runnable r : new java.util.ArrayList<>(closed)) r.run();
         });
@@ -269,6 +276,7 @@ final class GlassDialog extends Dialog {
     public void show() {
         top = this;
         open++;
+        showing.add(this);
         super.show();
         View f = body.getChildCount() > 0 ? firstFocusable(body) : null;
         if (f == null && footer.getChildCount() > 0) f = footer.getChildAt(0);

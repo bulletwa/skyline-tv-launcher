@@ -16,7 +16,6 @@ android {
     }
 
     defaultConfig {
-        buildConfigField 'String', 'WAQI_TOKEN', "\"${localProps.getProperty('waqi.token', '').trim()}\""
         applicationId 'com.tvlauncher'
         minSdk 26
         targetSdk 33
@@ -24,9 +23,28 @@ android {
         versionName '0.1'
     }
 
+    // Signing for builds you hand out: set release.storeFile, release.storePassword, release.keyAlias and
+    // release.keyPassword in local.properties. Without them the release APK is left unsigned.
+    signingConfigs {
+        if (localProps.getProperty('release.storeFile')) {
+            release {
+                storeFile rootProject.file(localProps.getProperty('release.storeFile'))
+                storePassword localProps.getProperty('release.storePassword')
+                keyAlias localProps.getProperty('release.keyAlias')
+                keyPassword localProps.getProperty('release.keyPassword')
+            }
+        }
+    }
+
     buildTypes {
+        // The token goes only into debug builds (your own TV): anyone can read it out of an APK that is shared.
+        debug {
+            buildConfigField 'String', 'WAQI_TOKEN', "\"${localProps.getProperty('waqi.token', '').trim()}\""
+        }
         release {
             minifyEnabled false
+            buildConfigField 'String', 'WAQI_TOKEN', '""'
+            signingConfig signingConfigs.findByName('release')
         }
     }
 

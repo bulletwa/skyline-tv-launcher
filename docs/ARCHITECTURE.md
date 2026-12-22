@@ -8,7 +8,7 @@ Rendering, power and takeover details, plus the code map. Written against the TC
 |---|---|
 | Home screen | `MainActivity`, `TileView`, `RoundButton`, `CardView`, `DotsView` |
 | Sky (pure model + tests) | `SkyModel`, `WeatherState`, `WeatherParse`, `Scenes` |
-| Sky (Android) | `SkyRenderer`, `SkyController`, `RainView`, `Precip` |
+| Sky (Android) | `SkyRenderer`, `SkyController`, `SkyView`, `Precip` |
 | Glass | `Glass`, `GlassDrawable`, `GlassDialog` |
 | News + spotlight | `FeedParser`, `Catalog`, `NewsRepo`, `NewsController`, `SpotlightController`, `ImageLoader`, `WikiParse` |
 | Settings | `SettingsFlow`, `WeatherLocationDialog`, `DockDialog`, `HiddenAppsDialog`, `NewsChannelsDialog`, `SleepTimer` |
@@ -42,7 +42,7 @@ Weather and the cards: particles that hit a card respawn above the gaps and side
 (`WaterFlow`): it runs downhill and with the wind, beads over the rounded corners and drips off the ends, and the drips
 fall onto the dock below. Snow drifts are smooth paths (the drawing buffer must cover the dock's ~290 bins). Flakes are
 opaque white. The log line from `adb logcat -s SkyView:I` ends with `landed: dock N cards N drips N` per 5 s.
-Text colour: `MainActivity.applyInk` picks white or dark ink for the clock, date, weather line, divider and the two round
+Text colour: `InkController.applyInk` picks white or dark ink for the clock, date, weather line, divider and the two round
 buttons from the sky behind them (`Contrast.inkFor`); with the contrast veil white always passes today, so dark only
 appears on a sky the veil cannot darken enough. `--es ink dark|white|auto` forces it for testing.
 
@@ -67,11 +67,15 @@ If it ever happens anyway, `tools/deploy.sh` restores it.
 
 ## Hiding Google TV's home on the way back
 
-Pressing Home first opens Google TV's home, then the service starts ours. To hide that gap, `MainActivity.onPause` saves a
+The accessibility service takes the remote's Home key itself and starts our launcher, so Google TV's home never opens
+(holding Home still opens the notification panel). The key is left to the system in the screensaver, with the screen off,
+or with Home set to Google TV. Injected presses (`adb shell input keyevent`) skip the service, as other virtual remotes may;
+for those Google TV's home opens first and the service then starts ours. To hide that gap, `MainActivity.onPause` saves a
 640x360 picture of the home screen (`HomeSnapshot`, clock left out so it is never out of date) and `HomeWatcherService`
 puts it over the screen as an accessibility overlay the moment the stock home window appears, before our launcher is even
-asked to start. The cover comes off ~160 ms after our launcher is resumed (2.5 s safety timeout; late events for Google's
-home are ignored while ours is already up). Measured on the TV: cover up ~300-380 ms from the TV's settings, ~800 ms from
+asked to start. The cover comes off ~160 ms after our launcher is resumed Android can hold our start for about 5 s after
+a Home press, so if we are not up after 5.5 s the service asks again (twice at most, `HomeRetry`); pressing any other key
+cancels that. The cover has a 6 s safety timeout; late events for Google's home are ignored while ours is already up. Measured on the TV: cover up ~300-380 ms from the TV's settings, ~800 ms from
 YouTube (the launcher was fully stopped). `--el holdcover 6000` holds it on screen for a screenshot; `--el holdcover 0` resets.
 The cover time is logged: `adb logcat -s HomeWatcher:I`.
 

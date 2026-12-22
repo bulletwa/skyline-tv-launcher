@@ -84,7 +84,7 @@ final class SettingsFlow {
         shortcut(dlg, "Developer options", new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
 
         dlg.section("Performance");
-        final View perf = dlg.row("Performance overlay", "RAM, resolution and FPS on the left, over any app. Also a long press of Mute",
+        final View perf = dlg.row("Performance overlay", "RAM, resolution and network on the left, over any app. Also a long press of Mute",
                 perfLabel(), null, true);
         perf.setOnClickListener(v -> {
             HomeWatcherService s = HomeWatcherService.instance;

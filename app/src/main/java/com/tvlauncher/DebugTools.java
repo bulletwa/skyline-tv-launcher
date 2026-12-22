@@ -68,6 +68,8 @@ final class DebugTools {
     /** Debug: `adb shell am broadcast -a com.tvlauncher.DUMP --es id N` logs the whole screen state as one text line. */
     final BroadcastReceiver dumpReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
+            if (i.hasExtra("panel") && HomeWatcherService.instance != null) // debug: what holding Home does
+                HomeWatcherService.instance.openPanel();
             if (i.hasExtra("perf") && HomeWatcherService.instance != null) // debug: --es perf on|off, same as the setting
                 HomeWatcherService.instance.setPerfOverlay("on".equals(i.getStringExtra("perf")));
             if (i.hasExtra("style")) a.sky.setStyle(i.getStringExtra("style")); // debug: --es style classic|vangogh

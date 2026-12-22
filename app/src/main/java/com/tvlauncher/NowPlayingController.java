@@ -244,14 +244,30 @@ final class NowPlayingController implements CardController {
         } else {
             new Thread(new Runnable() {
                 @Override public void run() {
-                    try (InputStream in = act.getContentResolver().openInputStream(u)) {
-                        final Bitmap b = in == null ? null : BitmapFactory.decodeStream(in);
+                    try {
+                        final Bitmap b = decodeArt(u);
                         if (b != null) ui.post(new Runnable() { @Override public void run() { setArt(b, key); } });
-                    } catch (Exception ignored) {
+                    } catch (Exception | OutOfMemoryError ignored) {
                         // an app that does not share its artwork just keeps the tile
                     }
                 }
             }).start();
+        }
+    }
+
+    /** Album art can be thousands of pixels wide; decode it near the size the card shows. */
+    private Bitmap decodeArt(Uri u) throws java.io.IOException {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = act.getContentResolver().openInputStream(u)) {
+            if (in == null) return null;
+            BitmapFactory.decodeStream(in, null, o);
+        }
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= 480) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        try (InputStream in = act.getContentResolver().openInputStream(u)) {
+            return in == null ? null : BitmapFactory.decodeStream(in, null, o);
         }
     }
 
@@ -290,7 +306,7 @@ final class NowPlayingController implements CardController {
         GlassDialog dlg = new GlassDialog(act, 620).title("Allow notification access");
         dlg.message("Android only shows what is playing to apps that have Notification access. The launcher reads "
                 + "nothing else: no notifications are read or stored.");
-        dlg.message("Open Settings, find Apps, Special app access, Notification access, and switch on TV Launcher.");
+        dlg.message("Open Settings, find Apps, Special app access, Notification access, and switch on Skyline.");
         dlg.button("Open settings", new Runnable() {
             @Override public void run() {
                 try {

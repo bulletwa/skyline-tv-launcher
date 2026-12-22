@@ -116,7 +116,15 @@ final class NewsController implements NewsRepo.Listener, CardController {
     }
 
     private void show(boolean animate) {
-        if (list.isEmpty()) return;
+        if (list.isEmpty()) {
+            if (current != null) { // every channel was unfollowed: do not leave the last story on the card
+                current = null;
+                card.setAccent("NEWS", RED, Color.argb(225, 255, 255, 255));
+                card.setTitle("No headlines");
+                card.setSubtitle("Choose news channels in Settings");
+            }
+            return;
+        }
         final NewsModels.Story s = list.get(index);
         current = s;
         final int n = list.size(), sel = index;
@@ -180,6 +188,7 @@ final class NewsController implements NewsRepo.Listener, CardController {
             Toast.makeText(act, "Loading headlines…", Toast.LENGTH_SHORT).show();
             return;
         }
+        final List<NewsModels.Story> reading = list; // a refresh may replace the list while this is open
         final int[] i = {index};
         final GlassDialog dlg = new GlassDialog(act, 720);
         final ImageView img = new ImageView(act);
@@ -213,12 +222,12 @@ final class NewsController implements NewsRepo.Listener, CardController {
 
         final Runnable render = new Runnable() {
             @Override public void run() {
-                final NewsModels.Story s = list.get(i[0]);
+                final NewsModels.Story s = reading.get(i[0]);
                 String ago = TextUtil.ago(s.publishedMs, System.currentTimeMillis());
                 meta.setText((s.channel.name + (ago.isEmpty() ? "" : "  •  " + ago)).toUpperCase(Locale.ENGLISH));
                 title.setText(s.title);
                 summary.setText(s.summary.isEmpty() ? "No summary in this feed. Open the story for the full text." : s.summary);
-                count.setText((i[0] + 1) + " of " + list.size());
+                count.setText((i[0] + 1) + " of " + reading.size());
                 Bitmap hit = s.imageUrl == null ? null : loader.peek(s.imageUrl, imgW);
                 if (hit != null) {
                     img.setImageDrawable(new BitmapDrawable(act.getResources(), hit));
@@ -227,7 +236,7 @@ final class NewsController implements NewsRepo.Listener, CardController {
                     fetchPicture(s, new Runnable() {
                         @Override public void run() {
                             Bitmap b = s.imageUrl == null ? null : loader.peek(s.imageUrl, imgW);
-                            if (b != null && list.get(i[0]) == s && dlg.isShowing()) {
+                            if (b != null && reading.get(i[0]) == s && dlg.isShowing()) {
                                 img.setImageDrawable(new BitmapDrawable(act.getResources(), b));
                             }
                         }
@@ -237,19 +246,20 @@ final class NewsController implements NewsRepo.Listener, CardController {
         };
         dlg.button("Previous", new Runnable() {
             @Override public void run() {
-                i[0] = (i[0] - 1 + list.size()) % list.size();
+                i[0] = (i[0] - 1 + reading.size()) % reading.size();
                 render.run();
             }
         }, true);
         dlg.button("Next", new Runnable() {
             @Override public void run() {
-                i[0] = (i[0] + 1) % list.size();
+                i[0] = (i[0] + 1) % reading.size();
                 render.run();
             }
         }, true);
         dlg.button("Open story", new Runnable() {
             @Override public void run() {
-                String link = list.get(i[0]).link;
+                String link = reading.get(i[0]).link;
+                if (!Links.isWeb(link)) return;
                 try {
                     act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
                 } catch (Exception e) {

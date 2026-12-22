@@ -175,6 +175,7 @@ final class SpotlightController implements CardController {
         s.imageUrl = it.imageUrl;
         s.click = new Runnable() {
             @Override public void run() {
+                if (!Links.isWeb(it.pageUrl)) return;
                 try {
                     act.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(it.pageUrl)));
                 } catch (Exception e) {

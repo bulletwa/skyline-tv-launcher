@@ -1,6 +1,8 @@
 package com.tvlauncher;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 /** Small list helpers for the dock customizer. Pure Java. */
 final class ListOps {
@@ -14,5 +16,27 @@ final class ListOps {
         T item = list.remove(from);
         list.add(to, item);
         return to;
+    }
+
+    /**
+     * The edited order, plus the saved entries the editor could not show, each put back after the entry that
+     * preceded it.
+     */
+    static <T> List<T> keepUnshown(List<T> saved, List<T> edited, Predicate<T> unshown) {
+        List<T> out = new ArrayList<>(edited);
+        for (int i = 0; i < saved.size(); i++) {
+            T item = saved.get(i);
+            if (!unshown.test(item) || out.contains(item)) continue;
+            int at = 0;
+            for (int j = i - 1; j >= 0; j--) {
+                int k = out.indexOf(saved.get(j));
+                if (k >= 0) {
+                    at = k + 1;
+                    break;
+                }
+            }
+            out.add(at, item);
+        }
+        return out;
     }
 }

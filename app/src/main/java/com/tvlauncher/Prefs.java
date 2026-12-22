@@ -80,7 +80,7 @@ final class Prefs {
         sp.edit().putString("home_mode", on ? "skyline" : "googletv").apply();
     }
 
-    /** The performance overlay (RAM, resolution, FPS); off until the user turns it on. */
+    /** The performance overlay (RAM, resolution, network); off until the user turns it on. */
     boolean perfOverlay() {
         return sp.getString("perf_overlay", "0").equals("1");
     }

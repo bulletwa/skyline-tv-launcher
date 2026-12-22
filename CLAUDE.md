@@ -30,7 +30,8 @@ Source: `app/src/main/java/com/tvlauncher/`. Tests: `app/src/test/java/com/tvlau
 
 ## Map (what lives where)
 Home screen
-- `MainActivity` (~900 lines): lifecycle, UI build, dock/grid lists, PlayStation entry, key dispatch.
+- `MainActivity` (~850 lines): lifecycle, UI build, dock/grid tiles. `KeyRouter` (+ pure `KeyRules`): remote keys.
+  `AppList`: installed apps, PlayStation entry, saved dock order. `HomeRetry`: asks again when a Home start is held back.
   Helpers split out: `InkController` (text/icon colour, measured via `InkSampler`), `DockEditor` (hold-OK menu, jiggle, Move),
   `CleanMode` (clean mode + clock block sizing), `ObstacleFeed` (cards/dock rectangles for rain and snow),
   `DebugTools` (state dump broadcast, tree, issues, fake media session).
@@ -53,7 +54,7 @@ Apps and settings
 - Dock is a ring; Up from the dock goes to cards, else clean mode: cards hidden, the dock stays as a compact full-width bar (`CleanMode.DOCK_CLEAN_SCALE`,
   `MainActivity.setDockScale`), the clock block centred at its normal size. In clean mode Left/Right turn the bar without expanding it; Down grows it
   (animated) around the centred app. With cards off the header is centred too.
-- Performance overlay (`PerfOverlay`, owned by `HomeWatcherService`): RAM, swap, resolution, FPS, Wi-Fi, live speed. Toggle: long-press Mute or Settings →
+- Performance overlay (`PerfOverlay`, owned by `HomeWatcherService`): RAM, swap, resolution, UI Hz (our vsync rate), Wi-Fi, live speed. Toggle: long-press Mute or Settings →
   Performance. Debug: `--es perf on|off`. This TV has a fixed 1080p UI, a pinned CPU clock and no readable system CPU load, so there is no CPU line.
 - Hold OK (300 ms) on a dock app: it swells and jiggles; menu Open app / Move / Remove sits above it. Only one menu may exist (`dialogs=`).
 - Text and the two header icons pick white or dark ink from the *real* sky pixels (PixelCopy of the live sky, or the still wallpaper when
