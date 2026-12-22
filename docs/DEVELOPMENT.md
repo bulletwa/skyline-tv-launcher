@@ -5,8 +5,8 @@
 - The TV reachable over ADB (default `192.168.1.6:5555`).
 - Optional WAQI token for real air-quality readings: copy `local.properties.example` to `local.properties`. It is built
   into debug APKs only, so a release build can be shared. Debug launch extras also work in debug builds only.
-- Release signing: set `release.storeFile`, `release.storePassword`, `release.keyAlias` and `release.keyPassword` in
-  `local.properties`, then `./gradlew assembleRelease`.
+- An APK to share: `./gradlew assembleRelease` (`app/build/outputs/apk/release/app-release.apk`). It has no token and is
+  signed with this computer's debug key. Never publish the debug APK: your token is inside it.
 
 ## Build, test, deploy
 ```bash

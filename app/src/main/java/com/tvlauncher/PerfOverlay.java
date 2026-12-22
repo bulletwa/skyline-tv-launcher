@@ -16,7 +16,6 @@ import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.util.Log;
 import android.util.TypedValue;
-import android.view.Choreographer;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -28,7 +27,7 @@ import java.io.IOException;
 
 /**
  * A small stats panel at the top left, drawn over any app. It only exists while shown: nothing is scheduled, no file is
- * read and no frame callback is registered once it is hidden. Owned by the accessibility service (its overlay window type
+ * read and nothing runs once it is hidden. Owned by the accessibility service (its overlay window type
  * needs no extra permission).
  */
 final class PerfOverlay {
@@ -38,8 +37,6 @@ final class PerfOverlay {
     private final Context ctx;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private TextView view;
-    private int frames;
-    private long windowStart;
     private long lastRx = -1, lastTx = -1, lastNetAt;
     /** Latest text, for the debug dump. */
     volatile String last = "";
@@ -83,19 +80,15 @@ final class PerfOverlay {
             view = null;
             return;
         }
-        frames = 0;
-        windowStart = SystemClock.uptimeMillis();
         lastRx = TrafficStats.getTotalRxBytes();
         lastTx = TrafficStats.getTotalTxBytes();
-        lastNetAt = windowStart;
-        Choreographer.getInstance().postFrameCallback(frameCb);
+        lastNetAt = SystemClock.uptimeMillis();
         ui.postDelayed(sample, SAMPLE_MS);
         sample.run(); // first reading now, not a second from now
     }
 
     void hide() {
         ui.removeCallbacks(sample);
-        Choreographer.getInstance().removeFrameCallback(frameCb);
         TextView v = view;
         view = null;
         last = "";
@@ -106,25 +99,12 @@ final class PerfOverlay {
         }
     }
 
-    private final Choreographer.FrameCallback frameCb = new Choreographer.FrameCallback() {
-        @Override public void doFrame(long frameTimeNanos) {
-            if (view == null) return;
-            frames++;
-            Choreographer.getInstance().postFrameCallback(this);
-        }
-    };
-
     private final Runnable sample = new Runnable() {
         @Override public void run() {
             ui.removeCallbacks(this);
             TextView v = view;
             if (v == null) return;
             long now = SystemClock.uptimeMillis();
-            int fps = PerfStats.fps(frames, now - windowStart);
-            if (fps >= 0) {
-                frames = 0;
-                windowStart = now;
-            }
             PerfStats.Mem mem = PerfStats.parseMeminfo(read("/proc/meminfo"));
             String screen = "";
             try {
@@ -141,7 +121,7 @@ final class PerfOverlay {
             lastTx = tx;
             lastNetAt = now;
             String text = PerfStats.ramLine(mem) + "\n" + PerfStats.freeLine(mem)
-                    + "\n" + screen + "\n" + PerfStats.fpsLine(fps)
+                    + "\n" + screen
                     + "\n" + link() + "\n" + PerfStats.rateLine(down, up);
             last = text.replace('\n', '|');
             v.setText(text);

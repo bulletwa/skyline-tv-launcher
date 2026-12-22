@@ -54,7 +54,7 @@ Apps and settings
 - Dock is a ring; Up from the dock goes to cards, else clean mode: cards hidden, the dock stays as a compact full-width bar (`CleanMode.DOCK_CLEAN_SCALE`,
   `MainActivity.setDockScale`), the clock block centred at its normal size. In clean mode Left/Right turn the bar without expanding it; Down grows it
   (animated) around the centred app. With cards off the header is centred too.
-- Performance overlay (`PerfOverlay`, owned by `HomeWatcherService`): RAM, swap, resolution, UI Hz (our vsync rate), Wi-Fi, live speed. Toggle: long-press Mute or Settings →
+- Performance overlay (`PerfOverlay`, owned by `HomeWatcherService`): RAM, swap, resolution, Wi-Fi, live speed. Toggle: long-press Mute or Settings →
   Performance. Debug: `--es perf on|off`. This TV has a fixed 1080p UI, a pinned CPU clock and no readable system CPU load, so there is no CPU line.
 - Hold OK (300 ms) on a dock app: it swells and jiggles; menu Open app / Move / Remove sits above it. Only one menu may exist (`dialogs=`).
 - Text and the two header icons pick white or dark ink from the *real* sky pixels (PixelCopy of the live sky, or the still wallpaper when

@@ -55,15 +55,6 @@ final class PerfStats {
         return String.format(Locale.ENGLISH, "%dx%d  %.0f Hz", w, h, hz);
     }
 
-    static String fpsLine(int fps) {
-        return fps < 0 ? "UI Hz  --" : "UI Hz  " + fps; // this process's vsync callbacks, not the front app's frames
-    }
-
-    /** FPS from a frame count over an interval; -1 when the interval is too short to trust. */
-    static int fps(int frames, long elapsedMs) {
-        return elapsedMs < 200 ? -1 : (int) Math.round(frames * 1000.0 / elapsedMs);
-    }
-
     /** Bytes per second from two TrafficStats counters; -1 when a counter is unsupported or went backwards. */
     static long bytesPerSec(long prevBytes, long curBytes, long elapsedMs) {
         if (prevBytes < 0 || curBytes < prevBytes || elapsedMs < 200) return -1;

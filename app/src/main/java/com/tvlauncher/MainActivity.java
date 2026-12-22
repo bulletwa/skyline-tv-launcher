@@ -98,6 +98,7 @@ public class MainActivity extends Activity implements AppsHost {
     private final BroadcastReceiver tick = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             updateClock();
+            if (!HomeWatcherService.launcherResumed) return; // under a panel only the clock needs to keep up
             sky.tick();
             updateWeatherCard();
         }
@@ -207,6 +208,8 @@ public class MainActivity extends Activity implements AppsHost {
         super.onResume();
         HomeWatcherService.launcherShown();
         sky.resumeAnimation();
+        sky.tick(); // skipped while paused
+        updateWeatherCard();
         if (started) {
             ink.start();
             if (!clean) homeCards.start();
@@ -552,7 +555,7 @@ public class MainActivity extends Activity implements AppsHost {
             final List<AppEntry> found = repo.queryApps();
             ui.post(() -> {
                 apps.set(found);
-                rebuildLists();
+                rebuildLists(true);
             });
         });
     }
@@ -587,6 +590,11 @@ public class MainActivity extends Activity implements AppsHost {
     }
 
     void rebuildLists() {
+        rebuildLists(false);
+    }
+
+    /** {@code keepClean}: the change did not come from the user (an app was installed or removed), so the screen stays as it is. */
+    private void rebuildLists(boolean keepClean) {
         if (edit.moving) { // an app was installed or removed while one was being carried
             edit.moving = false;
             edit.liftOff();
@@ -626,7 +634,11 @@ public class MainActivity extends Activity implements AppsHost {
         lastDockFocus = null;
         int dockKeep = indexAfterRebuild(dockTiles, dockPkg, dockIdx);
         if (dockKeep >= 0 && firstFocusDone) lastDockFocus = dockTiles.get(dockKeep);
-        if (clean) {
+        if (clean && keepClean) {
+            if (dockKeep >= 0) carousel.select(dockKeep, false);
+            carousel.setFocusAmount(CleanMode.CLEAN_HIGHLIGHT);
+            setDockScale(dockScale);
+        } else if (clean) {
             // The dock was just edited from clean mode: bring it back rather than park focus on hidden tiles.
             firstFocusDone = true;
             cm.exitClean();

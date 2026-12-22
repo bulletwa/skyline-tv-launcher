@@ -180,12 +180,12 @@ public class HomeWatcherService extends AccessibilityService {
      * Home is taken before the system sees it. Left to the system, Google TV's home opens first and ours follows, which
      * shows as a flicker. Holding the key no longer reaches the system either, so the panel it opened is opened here.
      */
-    private static final long HOME_HOLD_MS = 450;
-    private boolean homeOurs, homeHeld, dreaming;
+    private final HomePress home = new HomePress();
+    private boolean dreaming;
 
     private final Runnable homeHold = new Runnable() {
         @Override public void run() {
-            homeHeld = true;
+            home.hold();
             openPanel();
         }
     };
@@ -200,15 +200,14 @@ public class HomeWatcherService extends AccessibilityService {
         if (down && repeat == 0) {
             // In the screensaver, or with the screen off, the system's own handling is what wakes the TV.
             PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-            homeOurs = new Prefs(this).skylineHome() && !dreaming && pm.isInteractive();
-            homeHeld = false;
+            home.down(new Prefs(this).skylineHome(), dreaming, pm.isInteractive());
             main.removeCallbacks(homeHold);
-            if (homeOurs) main.postDelayed(homeHold, HOME_HOLD_MS);
+            if (home.ours()) main.postDelayed(homeHold, HomePress.HOLD_MS);
         }
-        if (!homeOurs) return false;
+        if (!home.ours()) return false;
         if (!down) {
             main.removeCallbacks(homeHold);
-            if (!homeHeld) takeOverHome();
+            if (home.tap()) takeOverHome();
         }
         return true;
     }

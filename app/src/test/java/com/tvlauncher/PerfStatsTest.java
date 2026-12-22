@@ -21,12 +21,6 @@ public class PerfStatsTest {
         assertEquals("RAM  --", PerfStats.ramLine(PerfStats.parseMeminfo("")));
     }
 
-    @Test public void fpsNeedsAReasonableWindow() {
-        assertEquals(60, PerfStats.fps(60, 1000));
-        assertEquals(-1, PerfStats.fps(3, 50));
-        assertEquals("1920x1080  60 Hz", PerfStats.screenLine(1920, 1080, 60.000004f));
-    }
-
     @Test public void muteLongPressFiresOncePerPress() {
         KeyHold h = new KeyHold();
         int M = KeyEvent.KEYCODE_VOLUME_MUTE;
